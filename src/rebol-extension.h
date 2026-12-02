@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////
 // File: rebol-extension.h
 // Home: https://github.com/Oldes/Rebol3/
-// Date: 30-Oct-2026/13:12:24
+// Date: 30-Nov-2026/15:24:36
 // Note: This file is amalgamated from these sources:
 //
 //       reb-c.h
@@ -76,9 +76,9 @@
 #define HAS_BOOL // don't redefine BOOL in objective-c code
 #endif
 
-#if defined (__STDC_VERSION__) && __STDC_VERSION__ >= 199901L
+#if (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 199901L) \
+ || (defined(_MSC_VER) && _MSC_VER >= 1600)
 /* C-code types: use C99 */
-
 #include <stdint.h>
 
 typedef int8_t			i8;
@@ -143,9 +143,9 @@ typedef unsigned long long u64;
 #define I64_C(c) c ## LL
 #define U64_C(c) c ## ULL
 #endif
-#ifdef __LLP64__
-typedef long long		REBIPT;		// integral counterpart of void*
-typedef unsigned long long	REBUPT;		// unsigned counterpart of void*
+#if defined(__LLP64__) || defined(_WIN64)
+typedef long long		    REBIPT; // integral counterpart of void*
+typedef unsigned long long	REBUPT; // unsigned counterpart of void*
 #else
 typedef long			REBIPT;		// integral counterpart of void*
 typedef unsigned long	REBUPT;		// unsigned counterpart of void*
@@ -158,6 +158,10 @@ typedef unsigned long	REBUPT;		// unsigned counterpart of void*
 
 #endif
 /* C-code types */
+
+// REBUPT/REBIPT carry pointers through the extension API (RL_Series...)
+typedef char REBUPT_holds_a_pointer[(sizeof(REBUPT) == sizeof(void*)) ? 1 : -1];
+typedef char REBIPT_holds_a_pointer[(sizeof(REBIPT) == sizeof(void*)) ? 1 : -1];
 
 #define MAX_U32 U32_C(0xffffffff)
 #define MAX_U64 U64_C(0xffffffffffffffff)
@@ -300,6 +304,10 @@ typedef void(*CFUNC)(void *);
 **
 ***********************************************************************/
 
+#if defined(_DEBUG) && !defined(DEBUG)
+#define DEBUG
+#endif
+
 #ifdef __has_builtin
 #  define HAS_BUILTIN(x) __has_builtin(x)
 #else
@@ -433,7 +441,7 @@ typedef void(*CFUNC)(void *);
 
 #ifdef ENDIAN_BIG
 
-#define TO_RGBA_COLOR(r,g,b,a) (REBCNT)((r)<<24 | (g)<<16 | (b)<<8 |  (a))
+#define TO_RGBA_COLOR(r,g,b,a) ((REBCNT)(r)<<24 | (REBCNT)(g)<<16 | (REBCNT)(b)<<8 | (REBCNT)(a))
 
 //ARGB pixelformat used on big endian systems
 #define C_A 0
@@ -441,11 +449,11 @@ typedef void(*CFUNC)(void *);
 #define C_G 2
 #define C_B 3
 
-#define TO_PIXEL_COLOR(r,g,b,a) (REBCNT)((a)<<24 | (r)<<16 | (g)<<8 |  (b))
+#define TO_PIXEL_COLOR(r,g,b,a) ((REBCNT)(a)<<24 | (REBCNT)(r)<<16 | (REBCNT)(g)<<8 | (REBCNT)(b))
 
 #else
 
-#define TO_RGBA_COLOR(r,g,b,a) (REBCNT)((a)<<24 | (b)<<16 | (g)<<8 |  (r))
+#define TO_RGBA_COLOR(r,g,b,a) ((REBCNT)(a)<<24 | (REBCNT)(b)<<16 | (REBCNT)(g)<<8 | (REBCNT)(r))
 
 //we use RGBA pixelformat on Android
 #ifdef TO_ANDROID_ARM
@@ -453,14 +461,14 @@ typedef void(*CFUNC)(void *);
 #define C_G 1
 #define C_B 2
 #define C_A 3
-#define TO_PIXEL_COLOR(r,g,b,a) (REBCNT)((a)<<24 | (b)<<16 | (g)<<8 |  (r))
+#define TO_PIXEL_COLOR(r,g,b,a) ((REBCNT)(a)<<24 | (REBCNT)(b)<<16 | (REBCNT)(g)<<8 | (REBCNT)(r))
 #else
 //BGRA pixelformat is used on Windows
 #define C_B 0
 #define C_G 1
 #define C_R 2
 #define C_A 3
-#define TO_PIXEL_COLOR(r,g,b,a) (REBCNT)((a)<<24 | (r)<<16 | (g)<<8 |  (b))
+#define TO_PIXEL_COLOR(r,g,b,a) ((REBCNT)(a)<<24 | (REBCNT)(r)<<16 | (REBCNT)(g)<<8 | (REBCNT)(b))
 #endif
 
 #endif
@@ -812,6 +820,17 @@ enum arg_opts {
 #define OS_ESRCH  -4
 
 
+// Reads an unsigned number from bytes (works for any alignment and any host endianness)
+#define READ_LE_2(cp)  ((u16)((cp)[0] | ((cp)[1] << 8)))
+#define READ_LE_3(cp)  ((u32)(cp)[0] | ((u32)(cp)[1] << 8) | ((u32)(cp)[2] << 16))
+#define READ_LE_4(cp)  ((u32)(cp)[0] | ((u32)(cp)[1] << 8) | ((u32)(cp)[2] << 16) | ((u32)(cp)[3] << 24))
+#define READ_LE_8(cp)  ((u64)READ_LE_4(cp) | ((u64)READ_LE_4((cp) + 4) << 32))
+#define READ_BE_2(cp)  ((u16)((cp)[1] | ((cp)[0] << 8)))
+#define READ_BE_3(cp)  ((u32)(cp)[2] | ((u32)(cp)[1] << 8) | ((u32)(cp)[0] << 16))
+#define READ_BE_4(cp)  ((u32)(cp)[3] | ((u32)(cp)[2] << 8) | ((u32)(cp)[1] << 16) | ((u32)(cp)[0] << 24))
+#define READ_BE_8(cp)  ((u64)READ_BE_4((cp) + 4) | ((u64)READ_BE_4(cp) << 32))
+
+
 #ifdef ENDIAN_LITTLE
 #define OS_LITTLE_ENDIAN TRUE 
 #define WRITE_BE_2(cp, bp)  cp[0] = bp[1]; cp[1] = bp[0];
@@ -902,8 +921,8 @@ enum encoding_opts {
 ************************************************************************
 **
 **  Title: Extension Types (Isolators)
-**  Build: 3.22.12
-**  Date:  28-Oct-2026
+**  Build: 3.22.20
+**  Date:  30-Nov-2026
 **  File:  ext-types.h
 **
 **  AUTO-GENERATED FILE - Do not modify. (From: make-boot.reb)
@@ -1005,9 +1024,9 @@ typedef struct Reb_Header {
 	unsigned type:8;	// datatype
 	unsigned opts:8;	// special options
 	unsigned exts:8;	// extensions to datatype
-	unsigned resv:8;	// reserved for future
+	unsigned resv:8;	// function!/closure! attribute flags (FUNC_*), else reserved
 #else
-	unsigned resv:8;	// reserved for future
+	unsigned resv:8;	// function!/closure! attribute flags (FUNC_*), else reserved
 	unsigned exts:8;	// extensions to datatype
 	unsigned opts:8;	// special options
 	unsigned type:8;	// datatype
@@ -1038,6 +1057,7 @@ enum {
 	OPTS_UNWORD,	// Not a normal word
 	OPTS_TEMP,		// Temporary flag - variety of uses
 	OPTS_HIDE,		// Hide the word
+	OPTS_PERM,		// Word lock is permanent (protect/lock)
 };
 
 #define VAL_OPTS(v)			((v)->flags.flags.opts)
@@ -1051,6 +1071,7 @@ enum {
 
 #define VAL_PROTECTED(v)	VAL_GET_OPT((v), OPTS_LOCK)
 #define VAL_HIDDEN(v)	    VAL_GET_OPT((v), OPTS_HIDE)
+#define VAL_PERMANENT(v)	VAL_GET_OPT((v), OPTS_PERM)
 
 // Used for datatype-dependent data (e.g. op! stores action!)
 #define VAL_GET_EXT(v)		((v)->flags.flags.exts)
@@ -1058,6 +1079,9 @@ enum {
 
 #define	IS_SET(v)			(VAL_TYPE(v) > REB_UNSET)
 #define IS_SCALAR(v)		(VAL_TYPE(v) <= REB_DATE)
+// Values which are modified in place by setting a path (like: date/year: 2000),
+// so the variable holding them is modified too:
+#define IS_PATH_SET_INPLACE(v) (IS_DATE(v) || IS_TIME(v) || IS_PAIR(v) || IS_TUPLE(v) || IS_LOGIC(v) || IS_EVENT(v))
 
 // When key is removed from map, it has OPTS_HIDE flag
 #define VAL_MAP_REMOVED(val) (VAL_GET_OPT(val, OPTS_HIDE)) 
@@ -1534,6 +1558,8 @@ enum {
 	SER_UTF8 = 1<<9,	// Series contains not only ASCII characters
 	SER_SLICE= 1<<10,	// Series is sliced (side link contains the original)
 	SER_SIZEP= 1<<11,   // Series is protected from length modification only (e.g. sliced series)
+	SER_HASH = 1<<12,   // Block series has a hash table of its values in the series link (hash!)
+	SER_SHARE= 1<<13,   // Frame word list is (or was) used by more frames (copy it before modification)
 };
 
 #define SERIES_SET_FLAG(s, f) (SERIES_FLAGS(s) |=  (f))
@@ -1563,6 +1589,16 @@ enum {
 #define IS_SLICE_SERIES(s)   SERIES_GET_FLAG(s, SER_SLICE)
 #define IS_FIXED_SIZE(s)     SERIES_GET_FLAG(s, SER_LOCK|SER_SIZEP)
 #define IS_FIXED_SIZE_VALUE(v) SERIES_GET_FLAG(VAL_SERIES(v), SER_LOCK|SER_SIZEP)
+#define SHARE_SERIES(s)      SERIES_SET_FLAG(s, SER_SHARE)
+#define IS_SHARED_SERIES(s)  SERIES_GET_FLAG(s, SER_SHARE)
+#define IS_HASH_SERIES(s)    SERIES_GET_FLAG(s, SER_HASH)
+#define SET_HASH_SERIES(s,h) ((s)->series = (h), SERIES_SET_FLAG(s, SER_HASH))
+// Drops the hash table of a modified series (it is rebuilt when needed again)
+#define DROP_SERIES_HASH(s)  do { if (IS_HASH_SERIES(s)) { SERIES_CLR_FLAG(s, SER_HASH); (s)->series = NULL; } } while (0)
+// Number of block values already added to the hash table (stored in the table's size field)
+#define HASH_COUNT(hser)     ((hser)->size)
+// Number of live (not removed) entries of a map (stored in its hash table's size field)
+#define MAP_LIVE_COUNT(hser) ((hser)->size)
 
 #define TRAP_PROTECT(s) if (IS_PROTECT_SERIES(s)) Trap0(RE_PROTECTED)
 #define TRAP_FIXED_SIZE(s) if (IS_FIXED_SIZE(s)) Trap0(RE_FIXED_SIZED_SERIES)
@@ -2065,7 +2101,7 @@ typedef struct Reb_Object {
 #define VAL_OBJ_WORDS(v)	FRM_WORD_SERIES((v)->data.object.frame)
 #define VAL_OBJ_WORD(v,n)	BLK_SKIP(VAL_OBJ_WORDS(v), (n))
 //#define VAL_OBJ_SPEC(v)		((v)->data.object.spec)
-#define	CLONE_OBJECT(c)		Copy_Series(c)
+#define	CLONE_OBJECT(c)		Clone_Frame(c)
 
 #define	VAL_MOD_FRAME(v)	((v)->data.object.frame)
 #define VAL_MOD_BODY(v)		((v)->data.object.body)
@@ -2164,6 +2200,16 @@ typedef struct Reb_Function {
 #define VAL_FUNC_ACT(v)       ((v)->data.func.func.act)
 #define VAL_FUNC_ARGC(v)	  SERIES_TAIL((v)->data.func.args)
 
+// Function attribute flags (R2-style spec block, e.g. [[throw] arg]).
+// Stored in the header's RESV byte (see Reb_Header) of function! and
+// closure! values only. VAL_SET clears them, so set after VAL_SET.
+enum {
+	FUNC_THROW = 0,	// RETURN/EXIT are not caught; they pass to the caller
+	FUNC_CATCH,		// errors escaping the function are reported at its call site
+};
+#define VAL_FUNC_FLAGS(v)		((v)->flags.flags.resv)
+#define VAL_FUNC_GET_FLAG(v,n)	GET_FLAG(VAL_FUNC_FLAGS(v), n)
+
 typedef struct Reb_Path_Value {
 	REBVAL *value;	// modified
 	REBVAL *select;	// modified
@@ -2231,6 +2277,7 @@ enum Handle_Flags {
 	HANDLE_CONTEXT_USED   = 1 << 4,  // --//--
 	HANDLE_CONTEXT_LOCKED = 1 << 5,  // so Rebol will not GC the handle if C side still depends on it
 	HANDLE_CONTEXT_RELEASED = 1 << 6, // released explicitly; the HOB stays allocated until GC finds it unreferenced
+	HANDLE_CONTEXT_INLINE   = 1 << 7, // data (up to a pointer in size) is stored in the hob's data slot itself
 };
 
 /***********************************************************************
@@ -2256,8 +2303,8 @@ typedef struct Reb_Handle_Spec {
 
 typedef struct Reb_Handle_Context {
 	union {
-		REBYTE *data; // Pointer to raw data
-		void *handle; // Unspecified pointer (external handle)
+		REBYTE *data;   // Allocated data - reach it only through HOB_DATA(hob)!
+		void   *handle; // Inline value of a context up to pointer size (e.g. a foreign pointer)
 	};
 	REBCNT  sym;      // Index of the word's symbol. Used as a handle's type!
 	REBFLG  flags:16; // Handle_Flags (HANDLE_CONTEXT_MARKED and HANDLE_CONTEXT_USED)
@@ -2276,6 +2323,12 @@ typedef struct Reb_Handle {
 	REBFLG  flags;  // Handle_Flags
 } REBHAN;
 
+// The handle's data, wherever it lives. Data up to pointer size is stored in
+// the slot itself (no allocation; `handle` is that value), larger data in an
+// allocated block. The member is named data_ so that any direct use fails to
+// compile instead of misreading an inline value as a pointer.
+#define HOB_DATA(h)  (((h)->flags & HANDLE_CONTEXT_INLINE) ? (REBYTE*)&(h)->data : (h)->data)
+
 #define VAL_HANDLE(v)		((v)->data.handle.code)
 #define VAL_HANDLE_DATA(v)  ((v)->data.handle.data)
 #define VAL_HANDLE_CTX(v)   ((v)->data.handle.ctx)
@@ -2284,7 +2337,7 @@ typedef struct Reb_Handle {
 #define VAL_HANDLE_SYM(v)   ((v)->data.handle.sym)
 #define VAL_HANDLE_FLAGS(v) ((v)->data.handle.flags)
 #define VAL_HANDLE_CONTEXT_FLAGS(v) (VAL_HANDLE_CTX(v)->flags)
-#define VAL_HANDLE_CONTEXT_DATA(v)  (VAL_HANDLE_CTX(v)->data)
+#define VAL_HANDLE_CONTEXT_DATA(v)  HOB_DATA(VAL_HANDLE_CTX(v))
 #define VAL_HANDLE_NAME(v)  VAL_SYM_NAME(BLK_SKIP(PG_Word_Table.series, VAL_HANDLE_SYM(v)))  // used in MOLD as an info about handle's type
 
 #define HANDLE_SET_FLAG(v, f) (VAL_HANDLE_FLAGS(v) |=  (f))
@@ -2429,11 +2482,11 @@ typedef struct Reb_Struct_Info {
 #define STRUCT_NEEDS_MARK(s) ((STRUCT_FLAGS(s) & 1) != 0)
 #define STRUCT_PROTECTED(s)  ((STRUCT_FLAGS(s) & 2) != 0)
 
-#define VAL_STRUCT(v)        (v->data.structure)
-#define VAL_STRUCT_SPEC(v)   (v->data.structure.spec)
-#define VAL_STRUCT_OFFSET(v) (v->data.structure.offset)
+#define VAL_STRUCT(v)        ((v)->data.structure)
+#define VAL_STRUCT_SPEC(v)   ((v)->data.structure.spec)
+#define VAL_STRUCT_OFFSET(v) ((v)->data.structure.offset)
 #define VAL_STRUCT_FIELDS(v) (VAL_STRUCT_SPEC(v)->series)
-#define VAL_STRUCT_DATA(v)   (v->data.structure.data)
+#define VAL_STRUCT_DATA(v)   ((v)->data.structure.data)
 #define VAL_STRUCT_DATA_BIN(v) (BIN_SKIP(VAL_STRUCT_DATA(v), v->data.structure.offset))
 #define VAL_STRUCT_INFO(v)   ((REBSTI *)BLK_HEAD(VAL_STRUCT_FIELDS(v)))
 #define VAL_STRUCT_SIZE(v)   (((REBSTI *)BLK_HEAD(VAL_STRUCT_FIELDS(v)))->size)
@@ -2547,7 +2600,7 @@ typedef struct Reb_All {
 	} data;
 };
 
-#define ANY_SERIES(v)		(VAL_TYPE(v) >= REB_BINARY && VAL_TYPE(v) <= REB_LIT_PATH)
+#define ANY_SERIES(v)		(VAL_TYPE(v) >= REB_BINARY && VAL_TYPE(v) <= REB_HASH)
 #define ANY_STR(v)			(VAL_TYPE(v) >= REB_STRING && VAL_TYPE(v) <= REB_TAG)
 #define ANY_BINSTR(v)		(VAL_TYPE(v) >= REB_BINARY && VAL_TYPE(v) <= REB_TAG)
 #define ANY_BLOCK(v)		(VAL_TYPE(v) >= REB_BLOCK  && VAL_TYPE(v) <= REB_HASH)
@@ -2560,7 +2613,7 @@ typedef struct Reb_All {
 #define ANY_NUMBER(v)	    (VAL_TYPE(v) >= REB_INTEGER && VAL_TYPE(v) <= REB_MONEY)
 #define ANY_SCALAR(v)	    (VAL_TYPE(v) >= REB_UNSET  && VAL_TYPE(v) <= REB_DATE)
 
-#define ANY_BLOCK_TYPE(t)   (t >= REB_BLOCK   && t <= REB_LIT_PATH)
+#define ANY_BLOCK_TYPE(t)   (t >= REB_BLOCK   && t <= REB_HASH)
 #define ANY_STR_TYPE(t)     (t >= REB_STRING  && t <= REB_TAG)
 
 #pragma pack()
@@ -2579,8 +2632,8 @@ typedef struct Reb_All {
 ************************************************************************
 **
 **  Title: Event Types
-**  Build: 3.22.12
-**  Date:  28-Oct-2026
+**  Build: 3.22.20
+**  Date:  30-Nov-2026
 **  File:  reb-evtypes.h
 **
 **  AUTO-GENERATED FILE - Do not modify. (From: make-boot.reb)
@@ -2770,6 +2823,12 @@ typedef int (*DECOMPRESS_FUNC)(
 
 */
 
+// RX_Init's `opts`: when RXI_OPT_LIB_SIZE is set, the upper 16 bits hold the
+// size of the host's function table (sizeof(RL_LIB) as the host sees it).
+// Hosts before this pass 0, so a missing flag means "size unknown".
+#define RXI_OPT_LIB_SIZE      0x0001
+#define RXI_LIB_SIZE(opts)    (((opts) & RXI_OPT_LIB_SIZE) ? ((u32)(opts) >> 16) : 0)
+
 // Value structure (for passing args to and from):
 // o: originaly (before 64bit) it was designed to fit to 8bytes
 // o: but tuple was still allowed to have 10 bytes, so one could not receive
@@ -2927,7 +2986,7 @@ typedef struct rxi_struct_info {
 #define RXA_STRUCT_SPEC(f,n)    (RL_STRUCT_SPEC(RXA_STRUCT_ID(f,n)))
 // Resolve a struct argument in one lookup. Returns FALSE for an unknown spec
 // id or a view which does not fit into its data series - ALWAYS check it.
-#define RXA_STRUCT_INFO(f,n,i)  (RL_STRUCT_INFO(&RXA_ARG(f,n), (i)))
+#define RXA_STRUCT_INFO(f,n,i)  (RL_STRUCT_INFO(&RXA_ARG(f,n), (i), sizeof(RXISTRU)))
 
 #define RXA_VECTOR_SERIES(f,n)  (RXA_ARG(f,n).vector.series)
 #define RXA_VECTOR_INDEX(f,n)   (RXA_ARG(f,n).vector.index)
@@ -2998,9 +3057,10 @@ enum {
 	RXE_BAD_ARGS,	// function arguments to not match
 };
 
+// Flags of RL_Form_Value (masks - combine them with |):
 enum {
-	RXF_MOLD,
-	RXF_APPEND,
+	RXF_MOLD   = 1 << 0,  // mold instead of form
+	RXF_APPEND = 1 << 1,  // append to dst instead of replacing its content
 };
 
 #define SET_EXT_ERROR(v,n) ((v)->int32a = (n))
@@ -3446,7 +3506,7 @@ struct rebol_devreq {
 **  REBOL [R3] Language Interpreter and Run-time Environment
 **
 **  Copyright 2012 REBOL Technologies
-**  Copyright 2012-2024 Rebol Open Source Developers
+**  Copyright 2012-2026 Rebol Open Source Developers
 **  REBOL is a trademark of REBOL Technologies
 **
 **  Licensed under the Apache License, Version 2.0 (the "License");
@@ -3480,6 +3540,7 @@ enum {
 	RFM_READONLY,
 	RFM_TRUNCATE,
 	RFM_RESEEK,			// file index has moved, reseek
+	RFM_LOCK,			// lock the file (exclusive when writing, shared when read-only)
 //	RFM_NAME_MEM,		// converted name allocated in mem
 	RFM_DIR = 16,
 	RFM_DRIVES,         // used only on Windows to get logical drives letters (read %/)
@@ -3498,10 +3559,10 @@ enum {
 	RFE_BAD_WRITE,		// Write failed (general)
 	RFE_DISK_FULL,		// No space on target volume
 	RFE_RESIZE_SERIES,  // Used on Posix to report, that the target series must be resized
+	RFE_LOCKED,			// File is locked by another open port or process
 };
 
 #define MAX_FILE_NAME 1022
-
 
 // File: reb-filereq.h
 /***********************************************************************
@@ -3569,8 +3630,8 @@ enum {
 ************************************************************************
 **
 **  Title: REBOL Host and Extension API
-**  Build: 3.22.12
-**  Date:  28-Oct-2026
+**  Build: 3.22.20
+**  Date:  30-Nov-2026
 **  File:  reb-lib.reb
 **
 **  AUTO-GENERATED FILE - Do not modify. (From: make-reb-lib.reb)
@@ -3582,7 +3643,7 @@ enum {
 // for compatiblity with the reb-lib DLL (using RL_Version.)
 #define RL_VER 3
 #define RL_REV 22
-#define RL_UPD 12
+#define RL_UPD 20
 
 // Bumped ONLY when an existing RL_API function's signature/semantics
 // change in a way that breaks old extension binaries calling it - i.e.
@@ -3648,7 +3709,7 @@ typedef struct rebol_ext_api {
 	REBHOB* (*make_handle_context)(REBCNT sym);
 	void (*free_handle_context)(REBHOB *hob);
 	REBCNT (*decode_utf8_char)(const REBYTE *str, REBCNT *len);
-	REBCNT (*register_handle_spec)(const REBYTE *name, REBHSP *spec);
+	REBCNT (*register_handle_spec)(const REBYTE *name, REBHSP *spec, u32 spec_size);
 	REBSER* (*to_local_path)(RXIARG *file, REBFLG full, REBFLG utf8);
 	REBSER* (*to_rebol_path)(void *src, REBCNT len, REBINT uni);
 	REBSER* (*struct_spec)(REBCNT id);
@@ -3656,8 +3717,8 @@ typedef struct rebol_ext_api {
 	void* (*mem_alloc)(void *opaque, size_t size);
 	void (*mem_free)(void* opaque, void* address);
 	int (*register_compress_method)(const REBYTE* name, COMPRESS_FUNC encoder, DECOMPRESS_FUNC decoder);
-	REBFLG (*struct_info)(RXIARG *arg, RXISTRU *out);
-	REBFLG (*make_struct)(RXIARG *out, REBCNT id, RXISTRU *info);
+	REBFLG (*struct_info)(RXIARG *arg, RXISTRU *out, u32 out_size);
+	REBFLG (*make_struct)(RXIARG *out, REBCNT id, RXISTRU *info, u32 info_size);
 	void* (*alloc)(size_t size);
 	void (*free)(void *mem, size_t size);
 	int (*register_device)(REBDEV *dev, u32 dev_size);
@@ -4059,7 +4120,7 @@ extern RL_LIB *RL;  // is passed to the RX_Init() function
 **		if the total element count cannot be allocated.
 **	Arguments:
 **		out:  RXIARG to receive the vector (series, index and info)
-**		type: element type, one of the VT* values (VTSI08..VTSF64)
+**		type: element type, one of VTSI08..VTUI64, VTSF32 or VTSF64
 **		cols: number of columns (0 makes an empty vector)
 **		rows: number of rows; 1 for an unshaped (plain) vector
 **	Notes:
@@ -4477,16 +4538,17 @@ extern RL_LIB *RL;  // is passed to the RX_Init() function
 **		len  - number of source bytes consumed.
 */
 
-#define RL_REGISTER_HANDLE_SPEC(a,b) RL->register_handle_spec(a,b)
+#define RL_REGISTER_HANDLE_SPEC(a,b,c) RL->register_handle_spec(a,b,c)
 /*
-**	REBCNT RL_Register_Handle_Spec(const REBYTE *name, REBHSP *spec)
+**	REBCNT RL_Register_Handle_Spec(const REBYTE *name, REBHSP *spec, u32 spec_size)
 **
 **	Stores handle's specification (required data size and optional callbacks).
 **  It's an extended version of old RL_Register_Handle function.
 **
 **	Returns:
 **		symbol id of the word (whether found or new)
-**		or NOT_FOUND if handle with give ID is already registered.
+**		or NOT_FOUND if handle with give ID is already registered,
+**		or when spec has fields this core does not know (see below).
 **	Arguments:
 **		name      - handle's name as a c-string (length is being detected)
 **		spec      - Handle's specification:
@@ -4495,6 +4557,13 @@ extern RL_LIB *RL;  // is passed to the RX_Init() function
 **                  * release function
 **                  * get path accessor
 **                  * set path accessor
+**                  * mold function
+**		spec_size - sizeof(REBHSP) as the caller sees it
+**	Notes:
+**		A spec from an older extension is shorter: the missing fields are
+**		taken as unset. One from a newer extension is longer: it is refused
+**		when any field this core does not know is set, because the extension
+**		would rely on something which is silently ignored.
 **
 */
 
@@ -4594,9 +4663,9 @@ extern RL_LIB *RL;  // is passed to the RX_Init() function
 **		encoder - external compress function
 */
 
-#define RL_STRUCT_INFO(a,b)         RL->struct_info(a,b)
+#define RL_STRUCT_INFO(a,b,c)       RL->struct_info(a,b,c)
 /*
-**	REBFLG RL_Struct_Info(RXIARG *arg, RXISTRU *out)
+**	REBFLG RL_Struct_Info(RXIARG *arg, RXISTRU *out, u32 out_size)
 **
 **	Resolve a struct argument into a directly usable description.
 **
@@ -4610,11 +4679,14 @@ extern RL_LIB *RL;  // is passed to the RX_Init() function
 **	Arguments:
 **		arg - struct argument as received in a command frame
 **		out - filled with data pointer, size, count, id, flags, field list
+**		out_size - sizeof(RXISTRU) as the caller sees it; no more than
+**		           that is written
+**
 */
 
-#define RL_MAKE_STRUCT(a,b,c)       RL->make_struct(a,b,c)
+#define RL_MAKE_STRUCT(a,b,c,d)     RL->make_struct(a,b,c,d)
 /*
-**	REBFLG RL_Make_Struct(RXIARG *out, REBCNT id, RXISTRU *info)
+**	REBFLG RL_Make_Struct(RXIARG *out, REBCNT id, RXISTRU *info, u32 info_size)
 **
 **	Create a new struct value of an already registered specification.
 **
@@ -4640,6 +4712,9 @@ extern RL_LIB *RL;  // is passed to the RX_Init() function
 **		out  - command frame argument which receives the new struct
 **		id   - spec id (hash of the specification block)
 **		info - filled like RL_Struct_Info; may be NULL
+**		info_size - sizeof(RXISTRU) as the caller sees it (ignored when
+**		            info is NULL)
+**
 */
 
 #define RL_ALLOC(a)                 RL->alloc(a)
@@ -4751,11 +4826,13 @@ extern RL_LIB *RL;  // is passed to the RX_Init() function
 **	Form (or mold) a value into a UTF-8 string series.
 **
 **	Returns:
-**		Number of bytes written, or -1 when dst is not a byte string.
+**		Number of bytes written, or -1 when dst is not a byte string or
+**		the value is not valid.
 **	Arguments:
 **		dst   - target string; reset first unless RXF_APPEND is set
 **		val   - the value, as RXIARG + its RXT_ type
-**		limit - max chars (0 = no limit); longer output ends with "..."
+**		limit - max bytes (0 = no limit); longer output is cut at a
+**		        character boundary and ends with "..."
 **		flags - RXF_MOLD: mold instead of form
 **		        RXF_APPEND: append to dst instead of replacing it
 **	Notes:
@@ -4813,7 +4890,7 @@ RL_API REBCNT RL_Register_Handle(const REBYTE *name, REBCNT size, void* free_fun
 RL_API REBHOB* RL_Make_Handle_Context(REBCNT sym);
 RL_API void RL_Free_Handle_Context(REBHOB *hob);
 RL_API REBCNT RL_Decode_UTF8_Char(const REBYTE *str, REBCNT *len);
-RL_API REBCNT RL_Register_Handle_Spec(const REBYTE *name, REBHSP *spec);
+RL_API REBCNT RL_Register_Handle_Spec(const REBYTE *name, REBHSP *spec, u32 spec_size);
 RL_API REBSER* RL_To_Local_Path(RXIARG *file, REBFLG full, REBFLG utf8);
 RL_API REBSER* RL_To_Rebol_Path(void *src, REBCNT len, REBINT uni);
 RL_API REBSER* RL_Struct_Spec(REBCNT id);
@@ -4821,8 +4898,8 @@ RL_API REBCNT RL_Encode_UTF8_Char(REBYTE *dst, REBU32 chr);
 RL_API void* RL_Mem_Alloc(void *opaque, size_t size);
 RL_API void RL_Mem_Free(void* opaque, void* address);
 RL_API int RL_Register_Compress_Method(const REBYTE* name, COMPRESS_FUNC encoder, DECOMPRESS_FUNC decoder);
-RL_API REBFLG RL_Struct_Info(RXIARG *arg, RXISTRU *out);
-RL_API REBFLG RL_Make_Struct(RXIARG *out, REBCNT id, RXISTRU *info);
+RL_API REBFLG RL_Struct_Info(RXIARG *arg, RXISTRU *out, u32 out_size);
+RL_API REBFLG RL_Make_Struct(RXIARG *out, REBCNT id, RXISTRU *info, u32 info_size);
 RL_API void* RL_Alloc(size_t size);
 RL_API void RL_Free(void *mem, size_t size);
 RL_API int RL_Register_Device(REBDEV *dev, u32 dev_size);
@@ -4863,6 +4940,18 @@ RL_API REBINT RL_Form_Value(REBSER *dst, RXIARG val, REBCNT type, REBCNT limit, 
 
 #ifndef REB_EXT_COMMON_H
 #define REB_EXT_COMMON_H
+
+/***********************************************************************
+**  Host function table
+**
+**  The table is append-only: a host older than the headers an extension
+**  was built with has a shorter one. RX_Init gets its size in `opts`
+**  (0 from hosts which do not pass it) and should refuse such a host,
+**  rather than call past the end of its table.
+***********************************************************************/
+
+#define RL_LIB_OK(opts)  (RXI_LIB_SIZE(opts) >= sizeof(RL_LIB))
+
 
 // Return type of every command function. The dispatch table requires
 // them all to share this signature; see the generated commands table.

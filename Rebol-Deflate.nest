@@ -3,9 +3,9 @@
 ;-  (/uOu\)  https://github.com/Siskin-framework/Builder/
 ;-===="="=======================================================================
 
-github: ebiggers/libdeflate
+github: ebiggers/libdeflate /v1.27
 
-version: 1.26.0
+version: 1.27.0
 
 compiler: clang
 arch:     x64
